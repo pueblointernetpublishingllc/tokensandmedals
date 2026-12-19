@@ -60,8 +60,11 @@ NAV = [
 ]
 
 
-def shell(*, path, title, description, body, nav="", scripts="", og_title=None, breadcrumbs=None, ld=None):
+def shell(*, path, title, description, body, nav="", scripts="", og_title=None, breadcrumbs=None, ld=None, noindex=False):
     url = SITE + path
+    # the 404 page is served at whatever address was asked for, so it names no address of its own
+    where = '<meta name="robots" content="noindex">' if noindex else f'<link rel="canonical" href="{url}">'
+    og_url = "" if noindex else f'\n  <meta property="og:url" content="{url}">'
     full_title = "Tokens and Medals" if path == "/" else f"{title} · Tokens and Medals"
     nav_html = "\n".join(
         f'      <a href="{href}"{" aria-current=\"page\"" if key == nav else ""}>{label}</a>'
@@ -85,7 +88,7 @@ def shell(*, path, title, description, body, nav="", scripts="", og_title=None, 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{esc(full_title)}</title>
   <meta name="description" content="{esc(description)}">
-  <link rel="canonical" href="{url}">
+  {where}
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
@@ -94,8 +97,7 @@ def shell(*, path, title, description, body, nav="", scripts="", og_title=None, 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Tokens and Medals">
   <meta property="og:title" content="{esc(og_title or full_title)}">
-  <meta property="og:description" content="{esc(description)}">
-  <meta property="og:url" content="{url}">
+  <meta property="og:description" content="{esc(description)}">{og_url}
   <meta property="og:image" content="{SITE}/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/fonts/fonts.css?v={FONTS_V}">
@@ -514,6 +516,19 @@ def fill_ld(ld, placeholders):
     return json.loads(s)
 
 
+NOT_FOUND = """    <section class="leaf">
+      <article class="paper">
+        <h1>Page not found</h1>
+        <p class="lede">There is no page at this address. The link may be mistyped, or the page may have been removed.</p>
+        <ul>
+          <li><a href="/">The home page and the library</a></li>
+          <li><a href="/price-guide/">The price guide</a>: so-called dollars and Daniel Carr's Moonlight Mint pieces. A piece that drops out of the guide in a monthly update loses its page; use the finder on the guide pages to look it up.</li>
+          <li><a href="/decoder/">The decoder</a>: type a catalog number to see which reference it comes from.</li>
+        </ul>
+      </article>
+    </section>"""
+
+
 def main():
     lib = json.loads(read("data/library.json"))
     refs = json.loads(read("data/references.json"))
@@ -574,6 +589,12 @@ def main():
         print(f"removed {len(stale)} piece pages no longer in the guides: {' '.join(stale)}")
     # the decoder shows the piece itself (not just the reference book) for HK and Moonlight Mint numbers we price
     write("decoder/pieces.json", json.dumps(pieces.decoder_index(scd, carr, pieces.carr_urls(carr), scd_tag, carr_tag), ensure_ascii=False, separators=(",", ":")))
+
+    # Pages serves 404.html with status 404 for any address that has no file; without it every
+    # mistyped or retired address got the home page with status 200 (search engines indexed copies)
+    write("404.html", shell(path="/404.html", title="Page not found",
+                            description="There is no page at this address on Tokens and Medals.",
+                            body=NOT_FOUND, noindex=True))
 
     urls = "\n".join(
         f"  <url><loc>{SITE}{p}</loc><lastmod>{d}</lastmod><changefreq>monthly</changefreq><priority>{pr}</priority></url>"
